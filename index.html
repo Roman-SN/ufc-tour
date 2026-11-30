@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Турнир за пояс</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Caveat:wght@700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: fight-night app, loud but tidy
+   IDEA: a fight card run like a broadcast — corners, tale of the tape, the belt at the end
+   PICTURE: each screen is the thing itself: two corners, the bracket, the belt
+   COLOUR and TYPE: mat off-white, red corner, blue corner, belt gold only for the title; Oswald + Inter
+   LAYOUT: one screen at a time, top bar with the bracket button, big tap targets, primary action at the bottom */
+:root{color-scheme:light;--red:#c8102e;--blue:#1d5fc4;--gold:#d9a521;--bg:#f3f1ec;--card:#ffffff;--ink:#151414;--mute:#6b6662;--line:#e1ddd6;--soft:#ebe8e2;--gold-ink:#6e4f05;--gold-bg:#fbf1d6}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#141313;--card:#1f1d1d;--ink:#f1eeea;--mute:#a29c97;--line:#34302f;--soft:#2a2726;--gold-ink:#f3cf6b;--gold-bg:#2c2410}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#141313;--card:#1f1d1d;--ink:#f1eeea;--mute:#a29c97;--line:#34302f;--soft:#2a2726;--gold-ink:#f3cf6b;--gold-bg:#2c2410}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+button,input,label{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+#app{max-width:560px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column;padding-top:calc(var(--tg-content-safe-area-inset-top,0px) + var(--tg-safe-area-inset-top,0px))}
+.scr{flex:1;display:flex;flex-direction:column;padding:12px 16px 24px;animation:in .28s ease-out}
+@keyframes in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.bar{display:flex;align-items:center;gap:10px;min-height:48px}
+.bar h2{flex:1;margin:0;font:700 22px/1.1 Oswald,Impact,sans-serif}
+.bar small{display:block;font:500 13px Inter,sans-serif;color:var(--mute)}
+.ib{min-height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--line);background:var(--card);display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:14px}
+.ib svg{width:18px;height:18px}
+.dots{display:flex;gap:5px;margin:8px 0 14px}
+.dots i{flex:1;height:6px;border-radius:3px;background:var(--line);transition:background .3s}
+.dots i.done{background:var(--ink)}.dots i.now{background:var(--red)}.dots i.belt{flex:.6;background:var(--gold-bg)}.dots i.belt.now,.dots i.belt.done{background:var(--gold)}
+h1{font:700 clamp(40px,12vw,56px)/1 Oswald,Impact,sans-serif;margin:8px 0 6px}
+.lead{color:var(--mute);margin:0 0 18px}
+.btn{min-height:54px;border-radius:14px;border:1px solid var(--line);background:var(--card);font-weight:600;font-size:16px;padding:0 18px;width:100%;transition:transform .12s}
+.btn:active{transform:scale(.98)}
+.btn.main{background:var(--red);border-color:var(--red);color:#fff}
+.btn.gold{background:var(--gold);border-color:var(--gold);color:#2b1f02}
+.row{display:flex;gap:8px}
+.foot{margin-top:auto;padding-top:18px;display:grid;gap:8px}
+.names{display:grid;gap:10px;margin-bottom:12px}
+.nm{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:0 6px 0 14px}
+.nm b{font:700 20px Oswald,sans-serif;color:var(--mute);width:18px}
+.nm input{flex:1;border:0;background:transparent;height:54px;font-size:17px;outline:none}
+.wt{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.tag{font-weight:600;font-size:14px;padding:8px 14px;border-radius:18px;background:var(--ink);color:var(--bg)}
+.tag.gold{background:var(--gold);color:#2b1f02}
+.chip{min-height:40px;padding:0 14px;border-radius:20px;border:1px solid var(--line);background:var(--card);font-size:14px;font-weight:500;transition:background .15s,color .15s}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.ring{display:grid;grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr);align-items:stretch;gap:0;margin-bottom:14px}
+.corner{position:relative;border:0;border-radius:18px;padding:18px 12px 16px;min-height:190px;color:#fff;display:flex;flex-direction:column;justify-content:flex-end;text-align:left;overflow:hidden;transition:transform .25s,opacity .25s,filter .25s}
+.corner.r{background:var(--red)}.corner.b{background:var(--blue)}
+.corner .side{position:absolute;top:12px;left:12px;font-size:12px;font-weight:600;opacity:.85}
+.corner .who{font:700 clamp(22px,7vw,30px)/1.05 Oswald,Impact,sans-serif;overflow-wrap:anywhere}
+.corner .rec{font-size:13px;opacity:.9;margin-top:4px}
+.corner .glove{position:absolute;right:-14px;top:22px;width:86px;height:86px;opacity:.18}
+.corner:active{transform:scale(.97)}
+.corner.lost{opacity:.35;filter:grayscale(.7);transform:scale(.95)}
+.corner.won{transform:scale(1.02)}
+.stamp{position:absolute;top:44px;left:50%;transform:translateX(-50%) rotate(-10deg);border:3px solid #fff;border-radius:8px;padding:2px 10px;font:700 22px Oswald,sans-serif;animation:stamp .35s cubic-bezier(.2,1.6,.4,1)}
+@keyframes stamp{from{transform:translateX(-50%) rotate(-10deg) scale(2.4);opacity:0}to{transform:translateX(-50%) rotate(-10deg) scale(1);opacity:1}}
+.vs{display:flex;align-items:center;justify-content:center;font:700 22px Oswald,sans-serif;color:var(--mute)}
+.vs.slam{animation:slam .5s cubic-bezier(.2,1.6,.4,1)}
+@keyframes slam{0%{transform:scale(3);opacity:0}100%{transform:scale(1);opacity:1}}
+.hint{font-size:14px;color:var(--mute);text-align:center;margin:0 0 12px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px;animation:in .25s ease-out}
+.panel h3{margin:0 0 10px;font-size:14px;font-weight:600;color:var(--mute)}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.photo img{display:block;width:100%;max-height:240px;object-fit:cover;border-radius:12px;margin-bottom:10px}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.acts label,.acts button{min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:var(--card);font-weight:600;font-size:14px;display:inline-flex;align-items:center;gap:6px;position:relative}
+.acts .go{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.acts input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.bigbtn{position:relative;display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:58px;border-radius:12px;border:2px dashed var(--ink);background:transparent;font-weight:600;font-size:17px;margin-bottom:10px}
+.bigbtn svg{width:22px;height:22px}
+.bigbtn input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.bigbtn.has{border-style:solid;border-width:1px;border-color:var(--line);background:var(--card)}
+.cap{width:100%;height:52px;border-radius:12px;border:1px solid var(--line);background:var(--bg);padding:0 14px;font-size:16px;margin-bottom:10px}
+.linkbtn{background:none;border:0;color:var(--mute);font-size:14px;text-decoration:underline;padding:4px 0 10px}
+.party{display:block;width:100%;min-height:58px;border-radius:12px;border:0;background:var(--gold);color:#2b1f02;font-weight:700;font-size:17px}
+.photo img.cardimg,.cardimg{max-height:none;object-fit:contain;display:block;width:100%;border-radius:12px;margin:12px 0 6px}
+.zoom{display:flex;gap:8px;align-items:center;margin:4px 0 8px}
+.zoom button{width:44px;height:44px;border-radius:22px;border:1px solid var(--line);background:var(--card);font-size:22px;font-weight:600;line-height:1}
+.zoom button.fit{width:auto;padding:0 14px;font-size:14px}
+.zoom span{margin-left:auto;font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
+.vp{overflow-x:auto;overflow-y:hidden;border:1px solid var(--line);border-radius:16px;background:var(--soft);margin-bottom:6px;touch-action:pan-x;overscroll-behavior-x:contain;scrollbar-width:thin}
+.sizer{position:relative}
+.board{position:absolute;left:0;top:0;transform-origin:0 0}
+.board svg{position:absolute;left:0;top:0;overflow:visible}
+.colh{position:absolute;font:700 20px/1.1 Oswald,Impact,sans-serif;white-space:nowrap}
+.colh small{display:block;font:500 12px Inter,sans-serif;color:var(--mute);margin-top:2px}
+.ztag{position:absolute;font-size:12px;font-weight:600;color:var(--mute)}
+.bx{position:absolute;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 12px;text-align:left;display:flex;flex-direction:column;justify-content:center;gap:1px}
+.bx .rw{display:flex;justify-content:space-between;gap:8px;font-weight:500;font-size:16px;white-space:nowrap}
+.bx .rw span:first-child{overflow:hidden;text-overflow:ellipsis}
+.bx .rw.w{color:var(--red);font-weight:700}.bx .rw.l{color:var(--mute);text-decoration:line-through}
+.bx .mt{font-size:12px;color:var(--mute)}
+.bx.now{border:2px solid var(--red)}
+.bx.wait{border-style:dashed;color:var(--mute);font-size:13px;text-align:center;align-items:center}
+.bx.gold{background:var(--gold-bg);border:2px solid var(--gold);color:var(--gold-ink);align-items:center;text-align:center}
+.bx.gold b{font:700 24px Oswald,sans-serif}
+.tour{margin-bottom:16px}
+.tour h3{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 8px;font:700 18px Oswald,sans-serif}
+.tour h3 span{font:500 13px Inter,sans-serif;color:var(--mute)}
+.mini{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;width:100%;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:8px;text-align:left}
+.mini .p{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.mini .p:last-child{text-align:right}
+.mini .p.w{color:var(--red);font-weight:700}.mini .p.l{color:var(--mute);text-decoration:line-through}
+.mini .m{font-size:12px;color:var(--mute);text-align:center;white-space:nowrap}
+.mini.now{border-color:var(--red);box-shadow:inset 0 0 0 1px var(--red)}
+.mini.wait{border-style:dashed;color:var(--mute);display:block;text-align:center;cursor:default}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:12px}
+td,th{padding:11px 12px;border-bottom:1px solid var(--line);text-align:left;font-size:15px}
+th{font-size:13px;font-weight:500;color:var(--mute)}
+tr:last-child td{border-bottom:0}
+.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.top td:first-child{box-shadow:inset 4px 0 var(--red)}
+.belt{width:100%;max-width:360px;height:auto;display:block;margin:6px auto}
+.champ{background:var(--gold-bg);border-radius:20px;padding:18px 14px 22px;text-align:center;position:relative;overflow:hidden}
+.champ .who{font:700 clamp(34px,10vw,48px)/1.05 Oswald,Impact,sans-serif;color:var(--gold-ink);margin:8px 0 4px;animation:in .5s .2s both}
+.champ .sub{color:var(--gold-ink);font-size:15px}
+.shine{animation:shine 2.4s ease-in-out infinite}
+@keyframes shine{0%,100%{opacity:.2}50%{opacity:.75}}
+#confetti{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.lot{display:grid;gap:8px;margin-bottom:12px}
+.lot div{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:14px;font:700 22px Oswald,sans-serif;transition:border-color .1s,background .1s}
+.lot div.hi{border-color:var(--gold);background:var(--gold-bg)}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center;z-index:9;animation:fade .2s}
+.modal>div{background:var(--bg);border-radius:20px 20px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom));width:100%;max-width:560px;animation:up .25s ease-out}
+@keyframes fade{from{opacity:0}}@keyframes up{from{transform:translateY(40px)}}
+.err{color:var(--red);font-size:14px;margin:0 0 10px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="layer"></div>
+<script>
+{
+const KEY='swiss-ufc-v2';
+const TG=window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initData?Telegram.WebApp:null;
+const theme=()=>{if(TG&&TG.colorScheme)document.documentElement.dataset.theme=TG.colorScheme};
+if(TG){try{TG.ready();TG.expand();theme();TG.onEvent('themeChanged',theme);TG.setHeaderColor('#c8102e');if(TG.disableVerticalSwipes)TG.disableVerticalSwipes()}catch(e){}}
+const buzz=t=>{try{TG&&TG.HapticFeedback&&(t==='ok'?TG.HapticFeedback.notificationOccurred('success'):t==='hit'?TG.HapticFeedback.impactOccurred('heavy'):TG.HapticFeedback.selectionChanged())}catch(e){}};
+const cloud=TG&&TG.CloudStorage&&TG.isVersionAtLeast&&TG.isVersionAtLeast('6.9')?TG.CloudStorage:null;
+const HOW=['KO/TKO','Сабмишн','Решение'];
+const DIV=[['Наилегчайший',57],['Легчайший',61],['Полулёгкий',66],['Лёгкий',70],['Полусредний',77],['Средний',84],['Полутяжёлый',93],['Тяжёлый',120]];
+const rnd=n=>Math.floor(Math.random()*n);
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fresh=()=>({names:['','','',''],started:false,R:[[null,null],[null,null],[null,null]],M:[[null,null],[null,null],[null,null]],T:null,TM:null,lot:null,W:[null,null,null,null],CAP:{}});
+let S=fresh();
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.R)S=Object.assign(S,s)}catch(e){}
+let PH={};try{PH=JSON.parse(localStorage.getItem(KEY+'-ph'))||{}}catch(e){}
+const save=()=>{const j=JSON.stringify(S);try{localStorage.setItem(KEY,j)}catch(e){}try{cloud&&cloud.setItem(KEY,j,()=>{})}catch(e){}};
+const savePH=()=>{try{localStorage.setItem(KEY+'-ph',JSON.stringify(PH));return true}catch(e){return false}};
+const nm=i=>(S.names[i]||'').trim()||('Боец '+(i+1));
+const pk=(a,b)=>Math.min(a,b)+'-'+Math.max(a,b);
+let view=S.started?'fight':'start',cur=null,prev=null,CARD=null,ERR='';
+
+function pairs(){
+  const P=[[[0,1],[2,3]]];
+  if(S.R[0].every(x=>x!==null)){
+    const w=S.R[0],l=[w[0]===0?1:0,w[1]===2?3:2];
+    P.push([[w[0],w[1]],[l[0],l[1]]]);
+    if(S.R[1].every(x=>x!==null)){
+      const done=new Set(P.flat().map(p=>pk(p[0],p[1])));
+      const rest=[[0,1],[0,2],[0,3],[1,2],[1,3],[2,3]].filter(p=>!done.has(pk(p[0],p[1])));
+      const a=rest[0],b=rest.find(p=>!p.includes(a[0])&&!p.includes(a[1]));
+      P.push([a,b]);
+    }
+  }
+  return P;
+}
+function stand(){
+  const P=pairs(),W=[0,0,0,0],L=[0,0,0,0],F=[0,0,0,0];
+  P.forEach((rp,r)=>rp.forEach((p,m)=>{const w=S.R[r][m];if(w!==null){W[w]++;L[p[0]===w?p[1]:p[0]]++;if(S.M[r][m]===0||S.M[r][m]===1)F[w]++}}));
+  const ord=[0,1,2,3].sort((a,b)=>W[b]-W[a]||L[a]-L[b]||F[b]-F[a]);
+  return {P,W,L,F,ord};
+}
+function title(){
+  const st=stand(),played=S.R.flat().filter(x=>x!==null).length;
+  if(played<6)return {state:'wait',st};
+  const top=st.ord[0];
+  if(st.W[top]===3)return {state:'champ',champ:top,st,sweep:true};
+  const two=st.ord.filter(i=>st.W[i]===2);
+  if(two.length===3&&!S.lot)return {state:'lot',three:two,st};
+  const pair=two.length===3?S.lot:two;
+  if(S.T!==null)return {state:'champ',champ:S.T,pair,st};
+  return {state:'fight',pair,st};
+}
+function list(){
+  const P=pairs(),L=[];
+  P.forEach((rp,r)=>rp.forEach((p,m)=>L.push({k:r+'-'+m,r,m,a:p[0],b:p[1]})));
+  const t=title();
+  if(t.pair)L.push({k:'3-0',r:3,m:0,a:t.pair[0],b:t.pair[1],title:true});
+  return L;
+}
+const getW=b=>b.title?S.T:S.R[b.r][b.m];
+const getM=b=>b.title?S.TM:S.M[b.r][b.m];
+function setW(b,v){if(b.title){S.T=v;S.TM=null}else{S.R[b.r][b.m]=v;S.M[b.r][b.m]=null;for(let k=b.r+1;k<3;k++){S.R[k]=[null,null];S.M[k]=[null,null]}S.T=null;S.TM=null;S.lot=null}save()}
+function setM(b,v){if(b.title)S.TM=v;else S.M[b.r][b.m]=v;save()}
+function nextOpen(){return list().find(b=>getW(b)===null)||null}
+function ensureDiv(r){if(S.W[r]===null||S.W[r]===undefined){const used=S.W.filter((x,k)=>k!==r&&x!==null);let o=DIV.map((d,i)=>i).filter(i=>!used.includes(i));if(!o.length)o=DIV.map((d,i)=>i);S.W[r]=o[rnd(o.length)];save()}return S.W[r]}
+function rerollDiv(r){const old=S.W[r];do{S.W[r]=null;ensureDiv(r)}while(S.W[r]===old);save()}
+const divTxt=r=>{const d=DIV[ensureDiv(r)];return d[0]+' вес · до '+d[1]+' кг'};
+
+const ICON={grid:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 5h6v4H4zM4 15h6v4H4zM10 7h4v10h-4M14 12h6"/></svg>',
+back:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>',
+cam:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+glove:'<svg class="glove" viewBox="0 0 64 64" fill="#fff"><path d="M18 30c0-12 7-20 18-20s16 7 16 17c0 6-2 10-5 13v10c0 3-2 5-5 5H25c-3 0-5-2-5-5v-6c-4-3-6-8-6-12 0-4 2-6 4-6z"/></svg>'};
+const BELT=`<svg class="belt" viewBox="0 0 340 130" role="img" aria-label="Чемпионский пояс"><rect x="6" y="42" width="328" height="46" rx="10" fill="#1b1a1a"/><rect x="6" y="42" width="328" height="6" rx="3" fill="#3a3838"/><g fill="#d9a521"><rect x="38" y="51" width="34" height="28" rx="5"/><rect x="268" y="51" width="34" height="28" rx="5"/></g><ellipse cx="170" cy="65" rx="76" ry="58" fill="#b8861a"/><ellipse cx="170" cy="62" rx="72" ry="54" fill="#e9b937"/><ellipse cx="170" cy="62" rx="56" ry="40" fill="#c8102e"/><path d="M170 34l7 15 16 2-12 11 3 16-14-8-14 8 3-16-12-11 16-2z" fill="#f6dc85"/><ellipse class="shine" cx="148" cy="26" rx="28" ry="6" fill="#fff8dc"/></svg>`;
+
+function dots(activeK){
+  const L=list(),order=['0-0','0-1','1-0','1-1','2-0','2-1'];
+  const t=title();
+  let h=order.map(k=>{const b=L.find(x=>x.k===k);const d=b&&getW(b)!==null;return '<i class="'+(d?'done':'')+(k===activeK?' now':'')+'"></i>'}).join('');
+  if(t.state!=='champ'||!t.sweep)h+='<i class="belt'+(S.T!==null?' done':'')+(activeK==='3-0'||activeK==='lot'?' now':'')+'"></i>';
+  return '<div class="dots" aria-hidden="true">'+h+'</div>';
+}
+function go(v,b){prev=view;view=v;if(b!==undefined)cur=b;CARD=null;ERR='';render();window.scrollTo(0,0);buzz()}
+
+function render(){
+  const app=document.getElementById('app');
+  if(view==='start')app.innerHTML=startHTML();
+  else if(view==='bracket')app.innerHTML=bracketHTML();
+  else if(view==='champ')app.innerHTML=champHTML();
+  else app.innerHTML=fightHTML();
+  bind();
+  if(TG&&TG.BackButton){try{view!=='start'?TG.BackButton.show():TG.BackButton.hide()}catch(e){}}
+  if(view==='champ')confetti();
+  if(view==='bracket')setupZoom();
+  if(view==='fight'&&cur&&getW(cur)!==null&&PH[cur.k]&&!(CARD&&CARD.k===cur.k)&&!BUSY)setTimeout(autoCard,0);
+}
+
+function startHTML(){
+  const inGame=S.started;
+  return `<section class="scr">
+  ${BELT}
+  <h1>Турнир за пояс</h1>
+  <p class="lead">Швейцарская система на четверых: 3 тура по 2 боя, в каждом туре свой вес. Кто выиграл всё, сразу забирает пояс, иначе двое лучших дерутся за титул.</p>
+  <div class="names">${[0,1,2,3].map(i=>`<label class="nm"><b>${i+1}</b><input id="n${i}" maxlength="20" placeholder="Боец ${i+1}" value="${esc(S.names[i])}" aria-label="Боец ${i+1}"></label>`).join('')}</div>
+  ${inGame?'':'<button class="btn" id="shuffle">Перемешать пары</button>'}
+  <div class="foot">
+    <button class="btn main" id="startBtn">${inGame?'Продолжить турнир':'Начать турнир'}</button>
+    ${inGame?'<button class="btn" id="resetBtn">Новый турнир</button>':''}
+  </div></section>`;
+}
+
+function topBar(t1,t2){
+  return `<div class="bar"><button class="ib" id="toNames" aria-label="Назад к бойцам">${ICON.back}</button><h2>${t1}<small>${t2}</small></h2><button class="ib" id="toBracket">${ICON.grid}Сетка</button></div>`;
+}
+
+function fightHTML(){
+  const t=title();
+  if(!cur||!list().find(b=>b.k===cur.k)){
+    const o=nextOpen();
+    if(o)cur=o;else if(t.state==='lot'){return lotHTML(t)}else if(t.state==='champ'){view='champ';return champHTML()}
+  }
+  const b=list().find(x=>x.k===cur.k)||cur;cur=b;
+  const w=getW(b),m=getM(b),st=t.st;
+  const head=b.title?'Бой за пояс':'Тур '+(b.r+1)+' · бой '+(b.m+1)+' из 2';
+  const corner=(i,side)=>{
+    const cls=w===null?'':(w===i?' won':' lost');
+    return `<button class="corner ${side}${cls}" data-pick="${i}" aria-pressed="${w===i}">${ICON.glove}<span class="side">${side==='r'?'Красный угол':'Синий угол'}</span>${w===i?'<span class="stamp">Победа</span>':''}<span class="who">${esc(nm(i))}</span><span class="rec">${st.W[i]}–${st.L[i]}</span></button>`};
+  let after='';
+  if(w!==null){
+    const ph=PH[b.k];
+    after=`<div class="panel"><h3>Как закончился бой</h3><div class="chips">${HOW.map((h,k)=>`<button class="chip${m===k?' on':''}" data-how="${k}">${h}</button>`).join('')}</div></div>
+    <div class="panel photo"><h3>Фото и праздничная карточка</h3>${ph?`<img src="${ph}" alt="Фото боя">`:''}
+      ${ERR?`<p class="err">${esc(ERR)}</p>`:''}
+      <label class="bigbtn${ph?' has':''}">${ICON.cam}${ph?'Заменить фото':'Добавить фото'}<input type="file" accept="image/*" id="photo"></label>
+      ${ph?'<button class="linkbtn" id="delPh">Убрать фото</button>':''}
+      <input class="cap" id="cap" maxlength="40" placeholder="Подпись: «Тот самый апперкот»" value="${esc((S.CAP||{})[b.k]||'')}" aria-label="Подпись к фото">
+      ${ph?'':'<button class="party" id="mkCard">Карточка без фото</button>'}
+      ${BUSY&&!(CARD&&CARD.k===b.k)?'<p class="hint" style="margin-top:12px">Рисуем праздничную карточку…</p>':''}
+      ${cardBlock(b.k)}
+    </div>`;
+  }
+  const o=nextOpen();
+  const t2=title();
+  let nextBtn='';
+  if(w!==null){
+    if(o&&o.k!==b.k)nextBtn=`<button class="btn main" id="next">${o.title?'К бою за пояс':'Следующий бой'}</button>`;
+    else if(!o&&t2.state==='lot')nextBtn='<button class="btn gold" id="next">К жребию за пояс</button>';
+    else if(t2.state==='champ')nextBtn='<button class="btn gold" id="toChamp">Наградить чемпиона</button>';
+  }
+  return `<section class="scr">${topBar(head,b.title?'главный бой вечера':'швейцарская система')}${dots(b.k)}
+  <div class="wt"><span class="tag${b.title?' gold':''}">${divTxt(b.r)}</span>${w===null?'<button class="chip" id="reroll">Другой вес</button>':''}</div>
+  <div class="ring">${corner(b.a,'r')}<div class="vs${w===null?' slam':''}">VS</div>${corner(b.b,'b')}</div>
+  ${w===null?'<p class="hint">Нажмите на победителя. Ошиблись — нажмите ещё раз.</p>':''}
+  ${after}
+  <div class="foot">${nextBtn}</div></section>`;
+}
+
+function lotHTML(t){
+  return `<section class="scr">${topBar('Жребий','кто выйдет за пояс')}${dots('lot')}
+  <p class="lead">Трое закончили 2–1 и победили друг друга по кругу. Жребий выберет двоих на бой за пояс.</p>
+  <div class="lot">${t.three.map(i=>`<div data-i="${i}">${esc(nm(i))}</div>`).join('')}</div>
+  <div class="foot"><button class="btn gold" id="lotBtn">Бросить жребий</button></div></section>`;
+}
+
+function bracketHTML(){
+  const st=stand(),t=title(),L=list(),o=nextOpen();
+  const mini=b=>{const w=getW(b),m=getM(b);
+    const p=(i)=>`<span class="p${w===null?'':w===i?' w':' l'}">${esc(nm(i))}</span>`;
+    return `<button class="mini${o&&o.k===b.k?' now':''}" data-open="${b.k}">${p(b.a)}<span class="m">${w===null?'vs':(m!==null?HOW[m]:'победа')}</span>${p(b.b)}</button>`};
+  const tours=boardHTML(L,t,o);
+  const tbl=`<table><thead><tr><th>Боец</th><th class="n">В–П</th><th class="n">Досрочно</th></tr></thead><tbody>${st.ord.map((i,k)=>`<tr class="${k===0&&st.W[i]>0?'top':''}"><td>${k+1}. ${esc(nm(i))}</td><td class="n">${st.W[i]}–${st.L[i]}</td><td class="n">${st.F[i]}</td></tr>`).join('')}</tbody></table>`;
+  const back=t.state==='champ'?'<button class="btn gold" id="toChamp">К чемпиону</button>':`<button class="btn main" id="toFight">${o?'К текущему бою':'К жребию'}</button>`;
+  return `<section class="scr"><div class="bar"><button class="ib" id="back" aria-label="Назад">${ICON.back}</button><h2>Сетка<small>нажмите на бой, чтобы открыть его</small></h2></div>
+  <div class="zoom"><button id="zOut" aria-label="Отдалить">−</button><button id="zIn" aria-label="Приблизить">+</button><button class="fit" id="zFit">Вся сетка</button><span id="zLbl"></span></div>
+  <div class="vp" id="vp"><div class="sizer" id="sizer">${tours}</div></div>
+  <p class="hint" style="text-align:left;margin:0 2px 16px">Листайте вбок, разводите двумя пальцами для приближения</p>
+  <div class="tour"><h3>Таблица<span>победы–поражения</span></h3>${tbl}</div>
+  <div class="foot">${back}<button class="btn" id="toStart">Бойцы и новый турнир</button></div></section>`;
+}
+
+const CW=230,GX=72,BH=92,PAD=18,BW=4*CW+3*GX+PAD*2,BHT=380;let ZS=null;
+function boardHTML(L,t,o){
+  const X=c=>PAD+c*(CW+GX),Y=[PAD+76,PAD+76+BH+58],YT=PAD+76+(BH+58)/2,YC=YT+BH+26;
+  const box=(b,x,y)=>{const w=getW(b),m=getM(b);
+    const rw=i=>`<div class="rw${w===null?'':w===i?' w':' l'}"><span>${esc(nm(i))}</span><span>${w===i?'✓':''}</span></div>`;
+    return `<button class="bx${o&&o.k===b.k?' now':''}" data-open="${b.k}" style="left:${x}px;top:${y}px;width:${CW}px;height:${BH}px">${rw(b.a)}${rw(b.b)}<div class="mt">${w===null?(o&&o.k===b.k?'следующий бой':'ещё не сыгран'):(m!==null?HOW[m]:'победа')}</div></button>`};
+  const wait=(txt,x,y)=>`<div class="bx wait" style="left:${x}px;top:${y}px;width:${CW}px;height:${BH}px">${txt}</div>`;
+  let h='',lines='';
+  const curve=(x1,y1,x2,y2,col,dash)=>{const mx=(x1+x2)/2;lines+=`<path d="M${x1} ${y1}C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}" fill="none" stroke="${col}" stroke-width="2.5"${dash?' stroke-dasharray="6 6"':''} opacity=".8"/>`};
+  for(let r=0;r<3;r++){
+    const bs=L.filter(b=>b.r===r);
+    h+=`<div class="colh" style="left:${X(r)}px;top:${PAD}px">Тур ${r+1}<small>${bs.length?esc(divTxt(r)):'пары ещё не известны'}</small></div>`;
+    if(r===1){h+=`<div class="ztag" style="left:${X(1)}px;top:${Y[0]-20}px">Победители</div><div class="ztag" style="left:${X(1)}px;top:${Y[1]-20}px">Проигравшие</div>`}
+    if(r===2){h+=`<div class="ztag" style="left:${X(2)}px;top:${Y[0]-20}px">Кто ещё не встречался</div>`}
+    [0,1].forEach(m=>{const b=bs[m];h+=b?box(b,X(r),Y[m]):wait(r===1?(m===0?'Победители 1 тура':'Проигравшие 1 тура'):'После 2 тура',X(r),Y[m])});
+  }
+  const R='#c8102e',G='#8f8984',Au='#d9a521';
+  [0,1].forEach(m=>{curve(X(0)+CW,Y[m]+BH/2,X(1),Y[0]+BH/2,R,false);curve(X(0)+CW,Y[m]+BH/2,X(1),Y[1]+BH/2,G,true)});
+  [0,1].forEach(m=>[0,1].forEach(n=>curve(X(1)+CW,Y[m]+BH/2,X(2),Y[n]+BH/2,G,true)));
+  [0,1].forEach(m=>curve(X(2)+CW,Y[m]+BH/2,X(3),YT+BH/2,Au,false));
+  const tb=L.find(b=>b.title);
+  h+=`<div class="colh" style="left:${X(3)}px;top:${PAD}px">Бой за пояс<small>${tb?esc(divTxt(3)):'двое лучших'}</small></div>`;
+  h+=tb?box(tb,X(3),YT):wait(t.state==='champ'&&t.sweep?'Не нужен: 3–0':t.state==='lot'?'Нужен жребий среди троих':'Если никто не выиграл всё',X(3),YT);
+  lines+=`<path d="M${X(3)+CW/2} ${YT+BH} V${YC}" stroke="${Au}" stroke-width="2.5" opacity=".8"/>`;
+  h+=t.state==='champ'?`<button class="bx gold" id="bxChamp" style="left:${X(3)}px;top:${YC}px;width:${CW}px;height:${BH}px"><span class="mt" style="color:inherit">Чемпион</span><b>${esc(nm(t.champ))}</b></button>`
+    :`<div class="bx wait" style="left:${X(3)}px;top:${YC}px;width:${CW}px;height:${BH}px">Чемпион пока не известен</div>`;
+  return `<div class="board" id="board" style="width:${BW}px;height:${BHT}px"><svg width="${BW}" height="${BHT}" aria-hidden="true">${lines}</svg>${h}</div>`;
+}
+function setupZoom(){
+  const vp=document.getElementById('vp');if(!vp)return;
+  const sz=document.getElementById('sizer'),bd=document.getElementById('board'),lbl=document.getElementById('zLbl');
+  const fitS=()=>Math.max(.3,(vp.clientWidth-2)/BW);
+  const apply=s=>{ZS=Math.min(1.6,Math.max(fitS(),s));sz.style.width=BW*ZS+'px';sz.style.height=BHT*ZS+'px';bd.style.transform='scale('+ZS+')';lbl.textContent=Math.round(ZS*100)+'%'};
+  const zoomAt=(s,fx)=>{const cx=(vp.scrollLeft+fx)/ZS;apply(s);vp.scrollLeft=cx*ZS-fx};
+  const first=ZS===null;
+  apply(first?Math.min(1,Math.max(fitS(),(vp.clientWidth)/(CW*1.6+GX+PAD))):ZS);
+  if(first){const o=nextOpen(),t=title();const col=o?(o.title?3:o.r):(t.state==='champ'?3:2);vp.scrollLeft=Math.max(0,(PAD+col*(CW+GX)-12)*ZS)}
+  document.getElementById('zIn').onclick=()=>{zoomAt(ZS*1.25,vp.clientWidth/2);buzz()};
+  document.getElementById('zOut').onclick=()=>{zoomAt(ZS/1.25,vp.clientWidth/2);buzz()};
+  document.getElementById('zFit').onclick=()=>{apply(fitS());vp.scrollLeft=0;buzz()};
+  let pin=null;
+  const dist=e=>Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+  vp.addEventListener('touchstart',e=>{if(e.touches.length===2){const r=vp.getBoundingClientRect();pin={d:dist(e),s:ZS,fx:(e.touches[0].clientX+e.touches[1].clientX)/2-r.left};pin.cx=(vp.scrollLeft+pin.fx)/ZS}},{passive:true});
+  vp.addEventListener('touchmove',e=>{if(pin&&e.touches.length===2){e.preventDefault();apply(pin.s*dist(e)/pin.d);vp.scrollLeft=pin.cx*ZS-pin.fx}},{passive:false});
+  vp.addEventListener('touchend',e=>{if(e.touches.length<2)pin=null});
+  vp.addEventListener('wheel',e=>{if(e.ctrlKey){e.preventDefault();const r=vp.getBoundingClientRect();zoomAt(ZS*(e.deltaY<0?1.1:1/1.1),e.clientX-r.left)}},{passive:false});
+  const bc=document.getElementById('bxChamp');if(bc)bc.onclick=()=>go('champ');
+}
+function champHTML(){
+  const t=title();if(t.state!=='champ'){view='fight';return fightHTML()}
+  const c=t.champ,st=t.st;
+  const sub=t.sweep?'3–0 · пояс без титульного боя':'Победа в бою за пояс'+(S.TM!==null?' · '+HOW[S.TM]:'');
+  return `<section class="scr">${topBar('Чемпион','турнир окончен')}${dots('')}
+  <div class="champ"><canvas id="confetti"></canvas>${BELT}<div class="who">${esc(nm(c))}</div><div class="sub">${esc(sub)}</div><div class="sub" style="margin-top:4px">Рекорд турнира: ${st.W[c]+(S.T===c?1:0)}–${st.L[c]}</div></div>
+  ${cardBlock('champ')}
+  <div class="foot"><button class="btn gold" id="champCard">Карточка чемпиона</button><button class="btn" id="toBracket2">Смотреть сетку</button><button class="btn" id="resetBtn">Новый турнир</button></div></section>`;
+}
+
+function bind(){
+  const $=id=>document.getElementById(id),on=(id,f)=>{const e=$(id);if(e)e.onclick=f};
+  for(let i=0;i<4;i++){const e=$('n'+i);if(e)e.oninput=()=>{S.names[i]=e.value;save()}}
+  on('shuffle',()=>{const order=[0,1,2,3].map(i=>S.names[i]);for(let i=3;i>0;i--){const j=rnd(i+1);[order[i],order[j]]=[order[j],order[i]]}S.names=order;save();render();buzz('hit')});
+  on('startBtn',()=>{S.started=true;save();const t=title();go(t.state==='champ'?'champ':'fight',nextOpen())});
+  on('resetBtn',confirmReset);
+  on('toBracket',()=>go('bracket'));on('toBracket2',()=>go('bracket'));
+  on('back',()=>go(prev&&prev!=='bracket'?prev:'fight'));
+  on('toNames',()=>go('start'));
+  on('toFight',()=>go('fight',nextOpen()));on('toChamp',()=>go('champ'));on('toStart',()=>go('start'));
+  on('next',()=>go('fight',nextOpen()));
+  on('reroll',()=>{rerollDiv(cur.r);render();buzz()});
+  document.querySelectorAll('[data-pick]').forEach(e=>e.onclick=()=>{const i=+e.dataset.pick,b=cur;setW(b,getW(b)===i?null:i);CARD=null;render();buzz(getW(b)===null?'':'hit')});
+  document.querySelectorAll('[data-how]').forEach(e=>e.onclick=()=>{const k=+e.dataset.how;setM(cur,getM(cur)===k?null:k);const had=CARD&&CARD.k===cur.k;render();buzz();if(had)autoCard()});
+  document.querySelectorAll('[data-open]').forEach(e=>e.onclick=()=>{const b=list().find(x=>x.k===e.dataset.open);if(b)go('fight',b)});
+  const ph=$('photo');if(ph)ph.onchange=()=>addPhoto(ph.files[0],cur.k);
+  on('delPh',()=>{delete PH[cur.k];savePH();if(CARD&&CARD.k===cur.k){URL.revokeObjectURL(CARD.url);CARD=null}render()});
+  const cp=$('cap');if(cp)cp.oninput=()=>{S.CAP=S.CAP||{};S.CAP[cur.k]=cp.value;save();clearTimeout(capT);if(PH[cur.k]||(CARD&&CARD.k===cur.k))capT=setTimeout(autoCard,700)};
+  on('saveCard',saveCard);on('hideCard',()=>{if(CARD)URL.revokeObjectURL(CARD.url);CARD=null;render()});
+  on('mkCard',autoCard);
+  on('champCard',()=>{const t=title();shareCard({k:'champ',title:true,label:'Чемпион турнира',cap:(S.CAP||{})['3-0']||'Чемпион!',head:'Новый чемпион!',win:nm(t.champ),sub:t.sweep?'3–0 без поражений':'победа в бою за пояс',how:S.TM!==null?HOW[S.TM]:'',photo:PH['3-0']||null})});
+  on('lotBtn',runLot);
+}
+
+function confirmReset(){
+  const l=document.getElementById('layer');
+  l.innerHTML=`<div class="modal" id="mdl"><div><h2 style="font:700 24px Oswald,sans-serif;margin:0 0 6px">Начать новый турнир?</h2><p class="lead">Результаты, веса, фото и подписи сотрутся. Имена останутся.</p><div class="foot" style="padding-top:0"><button class="btn main" id="yes">Да, начать заново</button><button class="btn" id="no">Отмена</button></div></div></div>`;
+  const close=()=>{l.innerHTML=''};
+  document.getElementById('no').onclick=close;
+  document.getElementById('mdl').onclick=e=>{if(e.target.id==='mdl')close()};
+  document.getElementById('yes').onclick=()=>{const n=S.names;S=fresh();S.names=n;PH={};savePH();save();close();cur=null;go('start')};
+}
+
+function runLot(){
+  const t=title();if(t.state!=='lot')return;
+  const btn=document.getElementById('lotBtn');btn.disabled=true;btn.textContent='Тянем жребий…';
+  const els=[...document.querySelectorAll('.lot div')];
+  const pick=t.three.slice().sort(()=>Math.random()-.5).slice(0,2);
+  let n=0;const steps=18;
+  const tick=()=>{els.forEach(e=>e.classList.remove('hi'));els[n%3].classList.add('hi');buzz();n++;
+    if(n<steps)setTimeout(tick,50+n*8);
+    else{els.forEach(e=>e.classList.toggle('hi',pick.includes(+e.dataset.i)));buzz('ok');S.lot=pick;save();setTimeout(()=>go('fight',list().find(b=>b.title)),900)}};
+  tick();
+}
+
+function addPhoto(file,k){if(!file)return;const u=URL.createObjectURL(file),im=new Image();
+  im.onload=()=>{const sc=Math.min(1,1000/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*sc);c.height=Math.round(im.height*sc);
+    c.getContext('2d').drawImage(im,0,0,c.width,c.height);PH[k]=c.toDataURL('image/jpeg',.8);URL.revokeObjectURL(u);
+    ERR=savePH()?'':'Память телефона забита: фото видно сейчас, но после перезапуска пропадёт.';if(CARD&&CARD.k===k){URL.revokeObjectURL(CARD.url);CARD=null}render();if(cur&&cur.k===k)autoCard()};
+  im.onerror=()=>{URL.revokeObjectURL(u);ERR='Не получилось открыть это фото.';render()};im.src=u}
+
+function fit(x,t,size,w,min){let z=size;do{x.font='700 '+z+'px Oswald, Impact, sans-serif';if(x.measureText(t).width<=w)break;z-=4}while(z>(min||56))}
+function autoCard(){if(!cur||getW(cur)===null)return;const b=cur,w=getW(b),m=getM(b);shareCard({k:b.k,title:!!b.title,label:(b.title?'Бой за пояс':'Тур '+(b.r+1))+' · '+DIV[ensureDiv(b.r)][0].toLowerCase()+' вес',cap:(S.CAP||{})[b.k]||'',head:b.title?'Новый чемпион!':'Победа!',win:nm(w),sub:'соперник: '+nm(w===b.a?b.b:b.a),how:m!==null?HOW[m]:'',photo:PH[b.k]||null})}
+let BUSY=false,capT=null;
+function cardBlock(k){
+  if(!CARD||CARD.k!==k)return '';
+  return `<img class="cardimg" src="${CARD.url}" alt="Праздничная карточка"><div class="foot" style="padding-top:6px"><button class="btn main" id="saveCard">Сохранить или отправить</button><button class="linkbtn" id="hideCard">Скрыть карточку</button></div><p class="hint">Если кнопка не сработала, зажмите картинку и выберите «Сохранить»</p>`;
+}
+function seeded(n){let t=n;return()=>{t=(t*9301+49297)%233280;return t/233280}}
+function makeCard(c,done){
+  const W=1080,H=1350,cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d');
+  const gold='#e9b937',bg=c.title?'#1c1608':'#a50d25',ray=c.title?'#2c2210':'#bb1230';
+  x.fillStyle=bg;x.fillRect(0,0,W,H);
+  const cx=W/2,cy=560;x.fillStyle=ray;
+  for(let i=0;i<24;i++){const a=i*Math.PI/12;x.beginPath();x.moveTo(cx,cy);x.arc(cx,cy,1500,a,a+Math.PI/24);x.closePath();x.fill()}
+  const R=seeded(c.win.length*7+c.label.length),cols=c.title?['#e9b937','#f6dc85','#ffffff','#c8102e']:['#e9b937','#ffffff','#1d5fc4','#f6dc85'];
+  for(let i=0;i<160;i++){const px=R()*W,py=R()*H;if(py<125||(py>790&&py<1250&&px>70&&px<1010))continue;x.save();x.translate(px,py);x.rotate(R()*6.3);x.fillStyle=cols[Math.floor(R()*cols.length)];x.globalAlpha=.55+R()*.45;
+    if(R()<.3){x.beginPath();x.arc(0,0,5+R()*6,0,7);x.fill()}else x.fillRect(-10,-4,20+R()*10,8);x.restore()}
+  const PW=760,PHh=660,IW=700,IH=520,top=150;
+  const after=()=>{
+    x.save();x.translate(cx,top+PHh/2);x.rotate(-.035);
+    x.fillStyle='#2b2b2b';x.font='700 58px Caveat, cursive';x.textAlign='center';x.textBaseline='middle';
+    let cap=c.cap||c.label;while(x.measureText(cap).width>IW-20&&cap.length>3)cap=cap.slice(0,-2)+'…';
+    x.fillText(cap,0,PHh/2-62);x.restore();
+    x.textAlign='center';x.textBaseline='alphabetic';
+    x.fillStyle='rgba(255,255,255,.85)';x.font='600 34px Inter, sans-serif';x.fillText('Турнир за пояс · '+c.label,cx,90);
+    x.fillStyle=gold;fit(x,'★  '+c.head+'  ★',96,W-120,60);x.fillText('★  '+c.head+'  ★',cx,top+PHh+125);
+    x.fillStyle='#fff';fit(x,c.win,150,W-120,64);x.fillText(c.win,cx,top+PHh+275);
+    x.fillStyle='rgba(255,255,255,.88)';x.font='500 40px Inter, sans-serif';x.fillText(c.sub+(c.how?' · '+c.how:''),cx,top+PHh+350);
+    x.textAlign='start';cv.toBlob(done,'image/png')};
+  const drawFrame=(img,belt)=>{
+    x.save();x.translate(cx,top+PHh/2);x.rotate(-.035);
+    x.shadowColor='rgba(0,0,0,.35)';x.shadowBlur=40;x.shadowOffsetY=16;x.fillStyle='#fffdf7';x.fillRect(-PW/2,-PHh/2,PW,PHh);x.shadowColor='transparent';
+    const ix=-IW/2,iy=-PHh/2+30;
+    if(img){const sc=Math.max(IW/img.width,IH/img.height),dw=img.width*sc,dh=img.height*sc;x.save();x.beginPath();x.rect(ix,iy,IW,IH);x.clip();x.drawImage(img,ix+(IW-dw)/2,iy+(IH-dh)/2,dw,dh);x.restore()}
+    else{x.fillStyle=c.title?'#fbf1d6':'#f3f1ec';x.fillRect(ix,iy,IW,IH);if(belt){const bw=620,bh=bw*130/340;x.drawImage(belt,-bw/2,iy+(IH-bh)/2,bw,bh)}}
+    x.fillStyle=gold;x.globalAlpha=.9;x.fillRect(-90,-PHh/2-18,180,44);x.globalAlpha=1;
+    x.restore();after()};
+  const beltImg=()=>{const b=new Image();b.onload=()=>drawFrame(null,b);b.onerror=()=>drawFrame(null,null);
+    b.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(BELT.replace('<svg class="belt"','<svg xmlns="http://www.w3.org/2000/svg" width="340" height="130"').replace('class="shine"','opacity=".45"'))};
+  if(c.photo){const im=new Image();im.onload=()=>drawFrame(im);im.onerror=beltImg;im.src=c.photo}else beltImg();
+}
+function shareCard(c){
+  BUSY=true;
+  const run=()=>makeCard(c,blob=>{BUSY=false;if(!blob)return;if(CARD&&CARD.url)URL.revokeObjectURL(CARD.url);
+    const typing=document.activeElement&&document.activeElement.id==='cap';CARD={k:c.k,url:URL.createObjectURL(blob),blob};
+    if(typing){const im=document.querySelector('.cardimg');if(im){im.src=CARD.url;return}}render();buzz('ok');
+    const im=document.querySelector('.cardimg');if(im&&!typing)im.scrollIntoView({behavior:'smooth',block:'center'})});
+  const btn=document.getElementById(c.k==='champ'?'champCard':'mkCard');if(btn)btn.textContent='Рисуем карточку…';else if(!document.querySelector('.cardimg')){const pn=document.querySelector('.panel.photo');if(pn){const h=document.createElement('p');h.className='hint';h.style.marginTop='12px';h.textContent='Рисуем праздничную карточку…';pn.append(h)}}
+  try{document.fonts?Promise.all([document.fonts.load('700 100px Oswald'),document.fonts.load('700 58px Caveat')]).then(run,run):run()}catch(e){run()}}
+let DL=null;try{if(window.claude&&typeof claude.use==='function')claude.use('downloads').then(d=>{DL=d},()=>{})}catch(e){}
+function saveCard(){
+  if(!CARD||!CARD.blob)return;
+  if(DL){DL.save({filename:'turnir-za-poyas.png',data:CARD.blob}).then(()=>buzz('ok'),()=>{});return}
+  const f=new File([CARD.blob],'turnir-za-poyas.png',{type:'image/png'});
+  try{if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f]}).catch(()=>{});return}}catch(e){}
+  try{const a=document.createElement('a');a.href=CARD.url;a.download=f.name;document.body.append(a);a.click();a.remove()}catch(e){}
+}
+function confetti(){
+  const cv=document.getElementById('confetti');if(!cv||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const x=cv.getContext('2d'),r=cv.getBoundingClientRect(),dpr=window.devicePixelRatio||1;cv.width=r.width*dpr;cv.height=r.height*dpr;x.scale(dpr,dpr);
+  const C=['#d9a521','#c8102e','#1d5fc4','#f6dc85','#ffffff'];
+  const P=Array.from({length:110},()=>({x:r.width/2,y:r.height*.35,vx:(Math.random()-.5)*9,vy:-Math.random()*9-3,s:4+Math.random()*5,c:C[rnd(C.length)],a:Math.random()*6,va:(Math.random()-.5)*.4}));
+  let t=0;buzz('ok');
+  const step=()=>{x.clearRect(0,0,r.width,r.height);P.forEach(p=>{p.vy+=.25;p.x+=p.vx;p.y+=p.vy;p.a+=p.va;x.save();x.translate(p.x,p.y);x.rotate(p.a);x.fillStyle=p.c;x.fillRect(-p.s/2,-p.s/4,p.s,p.s/2);x.restore()});
+    if(++t<150&&document.getElementById('confetti')===cv)requestAnimationFrame(step);else x.clearRect(0,0,r.width,r.height)};
+  step();
+}
+
+if(TG&&TG.BackButton){try{TG.BackButton.onClick(()=>{if(view==='bracket')go(prev&&prev!=='bracket'?prev:'fight');else if(view!=='start')go('start')})}catch(e){}}
+render();
+try{cloud&&cloud.getItem(KEY,(err,v)=>{if(err||!v)return;try{const c=JSON.parse(v);if(c&&c.R&&JSON.stringify(c)!==JSON.stringify(S)){S=Object.assign(fresh(),c);view=S.started?'fight':'start';cur=null;render()}}catch(e){}})}catch(e){}
+}
+</script>
+</body>
+</html>
